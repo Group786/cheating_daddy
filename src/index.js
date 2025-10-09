@@ -10,6 +10,7 @@ import { initializeRandomProcessNames } from './utils/processRandomizer';
 import { applyAntiAnalysisMeasures } from './utils/stealthFeatures';
 import { getLocalConfig, writeConfig } from './config';
 
+
 const geminiSessionRef = { current: null };
 let mainWindow = null;
 

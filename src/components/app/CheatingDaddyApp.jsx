@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './CheatingDaddyApp.css'; // For the component styles
-// import { cheddar } from "../../utils/renderer";
+import { cheddar } from "../../utils/renderer-module"; 
 
 // Assume these are the React counterparts of the Lit components
 import { AppHeader } from './AppHeader';
