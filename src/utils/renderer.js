@@ -1,5 +1,6 @@
 // renderer.js
-const { ipcRenderer } = require('electron');
+
+import { ipcRenderer } from 'electron';
 
 // Initialize random display name for UI components
 window.randomDisplayName = null;

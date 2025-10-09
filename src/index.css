@@ -1,0 +1,49 @@
+/* src/index.css */
+
+:root {
+    --background-transparent: transparent;
+    --text-color: #e5e5e7;
+    /* ... all other CSS variables from the original :root ... */
+    --scrollbar-background: rgba(0, 0, 0, 0.4);
+
+    /* Layout-specific variables */
+    --header-padding: 10px 20px;
+    --header-font-size: 16px;
+    /* ... all other layout variables ... */
+    --content-border-radius: 10px;
+}
+
+/* Compact layout styles */
+:root.compact-layout {
+    --header-padding: 6px 12px;
+    /* ... all other compact layout variables ... */
+    --content-border-radius: 4px;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+}
+
+body {
+    font-family:
+        'Inter',
+        -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+/* The application styles will be in CheatingDaddyApp.css */
+#root { 
+    display: block; 
+    width: 100%; 
+    height: 100%; 
+}
