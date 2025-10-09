@@ -1,6 +1,7 @@
 // stealthFeatures.js - Additional stealth features for process hiding
 
-const { getCurrentRandomDisplayName } = require('./processNames');
+import { getCurrentRandomDisplayName } from './processNames';
+import { app } from 'electron';
 
 /**
  * Apply additional stealth measures to the Electron application
@@ -32,7 +33,7 @@ function applyStealthMeasures(mainWindow) {
     // Set random app name in menu bar (macOS)
     if (process.platform === 'darwin') {
         try {
-            const { app } = require('electron');
+           
             const randomName = getCurrentRandomDisplayName();
             app.setName(randomName);
             console.log(`Set app name to: ${randomName}`);
@@ -126,7 +127,7 @@ function applyAntiAnalysisMeasures() {
     });
 }
 
-module.exports = {
+export {
     applyStealthMeasures,
     startTitleRandomization,
     applyAntiAnalysisMeasures,

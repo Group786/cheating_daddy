@@ -219,7 +219,7 @@ function getSystemPrompt(profile, customPrompt = '', googleSearchEnabled = true)
     return buildSystemPrompt(promptParts, customPrompt, googleSearchEnabled);
 }
 
-module.exports = {
+export {
     profilePrompts,
     getSystemPrompt,
 };

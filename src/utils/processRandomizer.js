@@ -1,7 +1,6 @@
 // processRandomizer.js - Apply random process names at startup
 
-const { getCurrentRandomName, getCurrentRandomDisplayName, generateRandomWindowTitle } = require('./processNames');
-
+import { getCurrentRandomName, getCurrentRandomDisplayName, generateRandomWindowTitle } from './processNames';
 /**
  * Initialize random process names for the current session
  * This should be called early in the application startup
@@ -43,7 +42,7 @@ function setRandomProcessTitle() {
     }
 }
 
-module.exports = {
+export {
     initializeRandomProcessNames,
     setRandomProcessTitle,
 };

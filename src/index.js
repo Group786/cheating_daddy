@@ -1,13 +1,14 @@
-if (require('electron-squirrel-startup')) {
+import electronSquirrelStartup from 'electron-squirrel-startup';
+if (electronSquirrelStartup) {
     process.exit(0);
 }
 
-const { app, BrowserWindow, shell, ipcMain } = require('electron');
-const { createWindow, updateGlobalShortcuts } = require('./utils/window');
-const { setupGeminiIpcHandlers, stopMacOSAudioCapture, sendToRenderer } = require('./utils/gemini');
-const { initializeRandomProcessNames } = require('./utils/processRandomizer');
-const { applyAntiAnalysisMeasures } = require('./utils/stealthFeatures');
-const { getLocalConfig, writeConfig } = require('./config');
+import { app, BrowserWindow, shell, ipcMain } from 'electron';
+import { createWindow, updateGlobalShortcuts } from './utils/window';
+import { setupGeminiIpcHandlers, stopMacOSAudioCapture, sendToRenderer } from './utils/gemini';
+import { initializeRandomProcessNames } from './utils/processRandomizer';
+import { applyAntiAnalysisMeasures } from './utils/stealthFeatures';
+import { getLocalConfig, writeConfig } from './config';
 
 const geminiSessionRef = { current: null };
 let mainWindow = null;

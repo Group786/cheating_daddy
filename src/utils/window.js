@@ -1,8 +1,11 @@
-const { BrowserWindow, globalShortcut, ipcMain, screen } = require('electron');
-const path = require('node:path');
-const fs = require('node:fs');
-const os = require('os');
-const { applyStealthMeasures, startTitleRandomization } = require('./stealthFeatures');
+
+import { BrowserWindow, globalShortcut, ipcMain, screen, app } from 'electron';
+import path from 'node:path';
+import fs from 'fs';
+import os from "os";
+import { applyStealthMeasures, startTitleRandomization } from './stealthFeatures';
+import { session, desktopCapturer } from 'electron';
+
 
 let mouseEventsIgnored = false;
 let windowResizing = false;
@@ -50,7 +53,6 @@ function createWindow(sendToRenderer, geminiSessionRef, randomNames = null) {
         backgroundColor: '#00000000',
     });
 
-    const { session, desktopCapturer } = require('electron');
     session.defaultSession.setDisplayMediaRequestHandler(
         (request, callback) => {
             desktopCapturer.getSources({ types: ['screen'] }).then(sources => {
@@ -332,7 +334,7 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
                     sendToRenderer('clear-sensitive-data');
 
                     setTimeout(() => {
-                        const { app } = require('electron');
+                       
                         app.quit();
                     }, 300);
                 }
@@ -535,7 +537,7 @@ function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
     });
 }
 
-module.exports = {
+export {
     ensureDataDirectories,
     createWindow,
     getDefaultKeybinds,

@@ -1,5 +1,6 @@
-const fs = require('fs');
-const path = require('path');
+import fs from 'fs'
+import path from 'path';
+import os from 'os';
 
 // Convert raw PCM to WAV format for easier playback and verification
 function pcmToWav(pcmBuffer, outputPath, sampleRate = 24000, channels = 1, bitDepth = 16) {
@@ -85,7 +86,7 @@ function analyzeAudioBuffer(buffer, label = 'Audio') {
 
 // Save audio buffer with metadata for debugging
 function saveDebugAudio(buffer, type, timestamp = Date.now()) {
-    const homeDir = require('os').homedir();
+    const homeDir = os.homedir();
     const debugDir = path.join(homeDir, 'cheddar', 'debug');
 
     if (!fs.existsSync(debugDir)) {
@@ -128,7 +129,7 @@ function saveDebugAudio(buffer, type, timestamp = Date.now()) {
     return { pcmPath, wavPath, metaPath };
 }
 
-module.exports = {
+export {
     pcmToWav,
     analyzeAudioBuffer,
     saveDebugAudio,

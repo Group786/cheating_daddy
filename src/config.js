@@ -1,6 +1,7 @@
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
+
+import fs from 'fs'
+import path from 'path';
+import os from 'os';
 
 // Default configuration
 const DEFAULT_CONFIG = {
@@ -112,7 +113,7 @@ function getLocalConfig() {
 }
 
 // Export only the necessary functions
-module.exports = {
+export {
     getLocalConfig,
     writeConfig
 }; 

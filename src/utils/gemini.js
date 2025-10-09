@@ -1,8 +1,12 @@
-const { GoogleGenAI } = require('@google/genai');
-const { BrowserWindow, ipcMain } = require('electron');
-const { spawn } = require('child_process');
-const { saveDebugAudio } = require('../audioUtils');
-const { getSystemPrompt } = require('./prompts');
+
+import { GoogleGenAI } from '@google/genai';
+import { BrowserWindow, ipcMain, app} from 'electron';
+import { spawn } from 'child_process';
+import { saveDebugAudio } from '../audioUtils';
+import { getSystemPrompt } from './prompts';
+import path from 'path';
+
+
 
 // Conversation tracking variables
 let currentSessionId = null;
@@ -21,7 +25,6 @@ function formatSpeakerResults(results) {
     return text;
 }
 
-module.exports.formatSpeakerResults = formatSpeakerResults;
 
 // Audio capture variables
 let systemAudioProc = null;
@@ -397,9 +400,6 @@ async function startMacOSAudioCapture(geminiSessionRef) {
 
     console.log('Starting macOS audio capture with SystemAudioDump...');
 
-    const { app } = require('electron');
-    const path = require('path');
-
     let systemAudioPath;
     if (app.isPackaged) {
         systemAudioPath = path.join(process.resourcesPath, 'SystemAudioDump');
@@ -686,7 +686,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     });
 }
 
-module.exports = {
+export {
     initializeGeminiSession,
     getEnabledTools,
     getStoredSetting,

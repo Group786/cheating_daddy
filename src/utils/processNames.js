@@ -204,7 +204,7 @@ function generateRandomWindowTitle() {
     return titles[Math.floor(Math.random() * titles.length)];
 }
 
-module.exports = {
+export {
     generateRandomProcessName,
     generateRandomExecutableName,
     getCurrentRandomName,
