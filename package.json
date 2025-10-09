@@ -27,6 +27,10 @@
     "dependencies": {
         "@google/genai": "^1.2.0",
         "electron-squirrel-startup": "^1.0.1",
+        "highlight.js": "^11.11.1",
+        "marked": "^16.4.0",
+        "react": "^19.2.0",
+        "react-dom": "^19.2.0",
         "utf-8-validate": "^6.0.5"
     },
     "devDependencies": {

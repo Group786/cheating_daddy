@@ -1,5 +1,5 @@
-import electronSquirrelStartup from 'electron-squirrel-startup';
-if (electronSquirrelStartup) {
+
+if (require('electron-squirrel-startup')) {
     process.exit(0);
 }
 

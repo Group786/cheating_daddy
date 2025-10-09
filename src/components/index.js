@@ -1,12 +1,12 @@
 // Main app components
-export { CheatingDaddyApp } from './app/CheatingDaddyApp.js';
-export { AppHeader } from './app/AppHeader.js';
+export { default as CheatingDaddyApp} from './app/CheatingDaddyApp';
+export { AppHeader } from './app/AppHeader';
 
-// View components
-export { MainView } from './views/MainView.js';
-export { CustomizeView } from './views/CustomizeView.js';
-export { HelpView } from './views/HelpView.js';
-export { HistoryView } from './views/HistoryView.js';
-export { AssistantView } from './views/AssistantView.js';
-export { OnboardingView } from './views/OnboardingView.js';
-export { AdvancedView } from './views/AdvancedView.js';
+// // View components
+export { MainView } from './views/MainView';
+export { CustomizeView } from './views/CustomizeView';
+export { HelpView } from './views/HelpView';
+export { HistoryView } from './views/HistoryView';
+export { AssistantView } from './views/AssistantView';
+export { OnboardingView } from './views/OnboardingView';
+export { AdvancedView } from './views/AdvancedView';
