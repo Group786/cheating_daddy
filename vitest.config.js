@@ -1,5 +1,6 @@
 const { defineConfig } = require('vitest/config');
 const path = require('path');
+import tailwindcss from '@tailwindcss/vite'
 
 module.exports = defineConfig({
     test: {
@@ -15,4 +16,5 @@ module.exports = defineConfig({
             electron: path.resolve(__dirname, 'src/__mocks__/electron.js'),
         },
     },
+    plugins: [    tailwindcss(),  ],
 });

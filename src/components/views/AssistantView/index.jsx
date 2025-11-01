@@ -1,58 +1,96 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import './index.css';
 
-// Utility to safely access Electron's ipcRenderer
+// --- Utilities ---
 const getIpcRenderer = () => window.require?.('electron')?.ipcRenderer;
 
-// --- Utility Functions (equivalent to Lit methods) ---
+// --- Constants ---
+const PROFILE_NAMES = {
+    interview: 'Job Interview',
+    sales: 'Sales Call',
+    meeting: 'Business Meeting',
+    presentation: 'Presentation',
+    negotiation: 'Negotiation',
+    exam: 'Exam Assistant',
+};
 
-/**
- * Wraps every word in the given HTML string with a <span data-word> for animation purposes.
- * @param {string} html - The HTML string content.
- * @returns {string} The HTML string with words wrapped in spans.
- */
-function wrapWordsInSpans(html) {
-    // Note: We rely on the global marked instance and DOMParser being available.
+const ANIMATION_DELAY_MS = 100;
+const SCROLL_AMOUNT_RATIO = 0.3;
+const AUTO_SCROLL_DELAY_MS = 300;
+
+const TAGS_TO_SKIP = ['PRE'];
+
+// --- Storage Helpers ---
+const storage = {
+    getSavedResponses: () => {
+        try {
+            return JSON.parse(localStorage.getItem('savedResponses') || '[]');
+        } catch (e) {
+            return [];
+        }
+    },
+    setSavedResponses: (responses) => {
+        localStorage.setItem('savedResponses', JSON.stringify(responses));
+    },
+    getFontSize: () => {
+        const fontSize = localStorage.getItem('fontSize');
+        return fontSize !== null ? parseInt(fontSize, 10) || 20 : 20;
+    },
+};
+
+// --- Markdown & Word Wrapping ---
+const shouldWrapNode = (node) => {
+    return (
+        node.nodeType === Node.TEXT_NODE &&
+        node.textContent.trim() &&
+        !TAGS_TO_SKIP.includes(node.parentNode?.tagName)
+    );
+};
+
+const createWordSpan = (word) => {
+    const span = document.createElement('span');
+    span.setAttribute('data-word', '');
+    span.textContent = word;
+    return span;
+};
+
+const wrapTextNode = (node) => {
+    const words = node.textContent.split(/(\s+)/);
+    const frag = document.createDocumentFragment();
+
+    words.forEach(word => {
+        if (word.trim()) {
+            frag.appendChild(createWordSpan(word));
+        } else {
+            frag.appendChild(document.createTextNode(word));
+        }
+    });
+
+    if (node.parentNode) {
+        node.parentNode.replaceChild(frag, node);
+    }
+};
+
+const wrapWordsRecursive = (node) => {
+    if (shouldWrapNode(node)) {
+        wrapTextNode(node);
+    } else if (node.nodeType === Node.ELEMENT_NODE && !TAGS_TO_SKIP.includes(node.tagName)) {
+        Array.from(node.childNodes).forEach(wrapWordsRecursive);
+    }
+};
+
+const wrapWordsInSpans = (html) => {
     if (typeof DOMParser === 'undefined') return html;
 
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
-    const tagsToSkip = ['PRE'];
 
-    function wrap(node) {
-        if (node.nodeType === Node.TEXT_NODE && node.textContent.trim() && !tagsToSkip.includes(node.parentNode?.tagName)) {
-            // Split by one or more whitespace characters, capturing the separator
-            const words = node.textContent.split(/(\s+)/);
-            const frag = document.createDocumentFragment();
-            words.forEach(word => {
-                if (word.trim()) {
-                    const span = document.createElement('span');
-                    span.setAttribute('data-word', '');
-                    span.textContent = word;
-                    frag.appendChild(span);
-                } else {
-                    // Re-add whitespace text nodes
-                    frag.appendChild(document.createTextNode(word));
-                }
-            });
-            // Guard against parentNode being null after replacement
-            if (node.parentNode) {
-                node.parentNode.replaceChild(frag, node);
-            }
-        } else if (node.nodeType === Node.ELEMENT_NODE && !tagsToSkip.includes(node.tagName)) {
-            Array.from(node.childNodes).forEach(wrap);
-        }
-    }
-    Array.from(doc.body.childNodes).forEach(wrap);
+    Array.from(doc.body.childNodes).forEach(wrapWordsRecursive);
+
     return doc.body.innerHTML;
-}
+};
 
-/**
- * Renders Markdown content and prepares it for animation.
- * @param {string} content - The raw markdown content.
- * @returns {string} The HTML string with word spans.
- */
-function renderMarkdown(content) {
+const renderMarkdown = (content) => {
     if (typeof window !== 'undefined' && window.marked) {
         try {
             window.marked.setOptions({
@@ -60,10 +98,8 @@ function renderMarkdown(content) {
                 gfm: true,
                 sanitize: false,
             });
-            let rendered = window.marked.parse(content);
-            // This is the key step: wrapping words for animation
-            rendered = wrapWordsInSpans(rendered);
-            return rendered;
+            const rendered = window.marked.parse(content);
+            return wrapWordsInSpans(rendered);
         } catch (error) {
             console.warn('Error parsing markdown:', error);
             return content;
@@ -71,101 +107,324 @@ function renderMarkdown(content) {
     }
     console.log('Marked not available, using plain text');
     return content;
-}
+};
 
-// --- React Component ---
+// --- Animation Helpers ---
+const applyVisibleClass = (words, count) => {
+    for (let i = 0; i < count && i < words.length; i++) {
+        words[i].classList.add('visible');
+    }
+};
 
+const animateWords = (words, startIndex, onComplete) => {
+    for (let i = startIndex; i < words.length; i++) {
+        words[i].classList.remove('visible');
+        setTimeout(() => {
+            words[i].classList.add('visible');
+            if (i === words.length - 1) {
+                onComplete();
+            }
+        }, (i - startIndex) * ANIMATION_DELAY_MS);
+    }
+};
+
+const showAllWords = (words) => {
+    words.forEach(word => word.classList.add('visible'));
+};
+
+// --- DOM Helpers ---
+const setFontSize = (size) => {
+    document.documentElement.style.setProperty('--response-font-size', `${size}px`);
+};
+
+const scrollToBottom = (container, animated) => {
+    setTimeout(() => {
+        if (container) {
+            container.scrollTop = container.scrollHeight;
+        }
+    }, animated ? AUTO_SCROLL_DELAY_MS : 0);
+};
+
+// --- Response Helpers ---
+const getDefaultResponse = (profile) => {
+    return `Hey, I'm listening to your ${PROFILE_NAMES[profile] || 'session'}?`;
+};
+
+const isValidResponseIndex = (index) => {
+    return index >= 0;
+};
+
+// --- Icon Components ---
+const PreviousIcon = () => (
+    <svg
+    width="24px"
+    height="24px"
+    strokeWidth="1.7"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    color="#ffffff"
+    >
+    <path
+    d="M15 6L9 12L15 18"
+    stroke="#ffffff"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    />
+    </svg>
+);
+
+const NextIcon = () => (
+    <svg
+    width="24px"
+    height="24px"
+    strokeWidth="1.7"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    color="#ffffff"
+    >
+    <path
+    d="M9 6L15 12L9 18"
+    stroke="#ffffff"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    />
+    </svg>
+);
+
+const SaveIcon = () => (
+    <svg
+    width="24px"
+    height="24px"
+    strokeWidth="1.7"
+    viewBox="0 0 24 24"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    >
+    <path
+    d="M5 20V5C5 3.89543 5.89543 3 7 3H16.1716C16.702 3 17.2107 3.21071 17.5858 3.58579L19.4142 5.41421C19.7893 5.78929 20 6.29799 20 6.82843V20C20 21.1046 19.1046 22 18 22H7C5.89543 22 5 21 5 20Z"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    />
+    <path
+    d="M15 22V13H9V22"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    />
+    <path
+    d="M9 3V8H15"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    />
+    </svg>
+);
+
+// --- UI Components ---
+const NavigationButton = ({ onClick, disabled, title, children }) => (
+    <button
+    className="nav-button"
+    onClick={onClick}
+    disabled={disabled}
+    title={title}
+    >
+    {children}
+    </button>
+);
+
+const SaveButton = ({ onClick, isSaved, disabled }) => (
+    <button
+    className={`save-button ${isSaved ? 'saved' : ''}`}
+    onClick={onClick}
+    title={isSaved ? 'Response saved' : 'Save this response'}
+    disabled={disabled}
+    >
+    <SaveIcon />
+    </button>
+);
+
+const ResponseCounter = ({ current, total }) => {
+    if (total === 0) return null;
+    return <span className="response-counter">{current + 1}/{total}</span>;
+};
+
+const TextInput = ({ inputRef, onKeyDown, placeholder = "Type a message to the AI..." }) => (
+    <input
+    type="text"
+    id="textInput"
+    ref={inputRef}
+    placeholder={placeholder}
+    onKeyDown={onKeyDown}
+    />
+);
+
+// --- Custom Hooks ---
+const useResponseContent = (responses, currentIndex, profile) => {
+    return useMemo(() => {
+        if (responses.length > 0 && isValidResponseIndex(currentIndex)) {
+            return responses[currentIndex];
+        }
+        return getDefaultResponse(profile);
+    }, [responses, currentIndex, profile]);
+};
+
+const useResponseCounter = (total, currentIndex) => {
+    return useMemo(() => {
+        return total > 0 ? { current: currentIndex, total } : null;
+    }, [total, currentIndex]);
+};
+
+const useSavedResponses = () => {
+    const [savedResponses, setSavedResponses] = useState(storage.getSavedResponses);
+
+    const isResponseSaved = useCallback((response) => {
+        return savedResponses.some(saved => saved.response === response);
+    }, [savedResponses]);
+
+    const saveResponse = useCallback((response, profile) => {
+        const newSaved = [
+            ...savedResponses,
+            {
+                response,
+                timestamp: new Date().toISOString(),
+                                     profile,
+            },
+        ];
+        setSavedResponses(newSaved);
+        storage.setSavedResponses(newSaved);
+    }, [savedResponses]);
+
+    return { savedResponses, isResponseSaved, saveResponse };
+};
+
+const useResponseAnimation = (
+    container,
+    content,
+    shouldAnimate,
+    currentIndex,
+    onComplete
+) => {
+    const lastAnimatedCountRef = useRef(0);
+    const prevContentRef = useRef(null);
+
+    const updateContent = useCallback(() => {
+        if (!container) return;
+
+        // Prevent unnecessary re-renders
+        if (prevContentRef.current === content) return;
+        prevContentRef.current = content;
+
+        const renderedContent = renderMarkdown(content);
+        container.innerHTML = renderedContent;
+
+        const words = container.querySelectorAll('[data-word]');
+
+        // Reset animation count for new response
+        if (lastAnimatedCountRef.current === words.length && currentIndex !== -1) {
+            lastAnimatedCountRef.current = 0;
+        }
+
+        if (shouldAnimate) {
+            applyVisibleClass(words, lastAnimatedCountRef.current);
+            animateWords(words, lastAnimatedCountRef.current, onComplete);
+            lastAnimatedCountRef.current = words.length;
+        } else {
+            showAllWords(words);
+            lastAnimatedCountRef.current = words.length;
+        }
+    }, [container, content, shouldAnimate, currentIndex, onComplete]);
+
+    return updateContent;
+};
+
+const useScrollToBottom = (container, shouldScroll, isLatest, isAnimated) => {
+    useEffect(() => {
+        if (shouldScroll && isLatest) {
+            scrollToBottom(container, isAnimated);
+        }
+    }, [container, shouldScroll, isLatest, isAnimated]);
+};
+
+const useIpcListeners = (handlers) => {
+    useEffect(() => {
+        const ipcRenderer = getIpcRenderer();
+        if (!ipcRenderer) return;
+
+        const listeners = [
+            ['navigate-previous-response', handlers.onPrevious],
+            ['navigate-next-response', handlers.onNext],
+            ['scroll-response-up', handlers.onScrollUp],
+            ['scroll-response-down', handlers.onScrollDown],
+        ];
+
+        listeners.forEach(([event, handler]) => {
+            ipcRenderer.on(event, handler);
+        });
+
+        return () => {
+            listeners.forEach(([event, handler]) => {
+                ipcRenderer.removeListener(event, handler);
+            });
+        };
+    }, [handlers]);
+};
+
+// --- Main Component ---
 export const AssistantView = ({
     responses = [],
-    currentResponseIndex: propCurrentResponseIndex = -1,
+    currentResponseIndex = -1,
     selectedProfile = 'interview',
     onSendText = () => {},
-    shouldAnimateResponse = false,
-    onResponseIndexChanged = () => {}, // Event for parent component
-    onResponseAnimationComplete = () => {}, // Event for parent component
+                              shouldAnimateResponse = false,
+                              onResponseIndexChanged = () => {},
+                              onResponseAnimationComplete = () => {},
 }) => {
-    // State to track internal values from Lit component
-    const [savedResponses, setSavedResponses] = useState(() => {
-        try {
-            return JSON.parse(localStorage.getItem('savedResponses') || '[]');
-        } catch (e) {
-            return [];
-        }
-    });
-
-    // We use a ref for DOM manipulation and internal state management
     const responseContainerRef = useRef(null);
     const textInputRef = useRef(null);
-    const lastAnimatedWordCountRef = useRef(0);
-    const prevResponseContentRef = useRef(null);
 
-    // --- Data & Helpers ---
+    const { savedResponses, isResponseSaved, saveResponse } = useSavedResponses();
+    const currentResponse = useResponseContent(responses, currentResponseIndex, selectedProfile);
+    const responseCounter = useResponseCounter(responses.length, currentResponseIndex);
 
-    const getProfileNames = useMemo(() => {
-        return {
-            interview: 'Job Interview',
-            sales: 'Sales Call',
-            meeting: 'Business Meeting',
-            presentation: 'Presentation',
-            negotiation: 'Negotiation',
-            exam: 'Exam Assistant',
-        };
-    }, []);
-
-    const getCurrentResponse = useMemo(() => {
-        return responses.length > 0 && propCurrentResponseIndex >= 0
-            ? responses[propCurrentResponseIndex]
-            : `Hey, I'm listening to your ${getProfileNames[selectedProfile] || 'session'}?`;
-    }, [responses, propCurrentResponseIndex, selectedProfile, getProfileNames]);
-
-    const getResponseCounter = useMemo(() => {
-        return responses.length > 0 ? `${propCurrentResponseIndex + 1}/${responses.length}` : '';
-    }, [responses, propCurrentResponseIndex]);
-
-    const isResponseSaved = useMemo(() => {
-        return savedResponses.some(saved => saved.response === getCurrentResponse);
-    }, [savedResponses, getCurrentResponse]);
-
-    // --- Actions & Handlers ---
-
-    const loadFontSize = useCallback(() => {
-        const fontSize = localStorage.getItem('fontSize');
-        if (fontSize !== null) {
-            const fontSizeValue = parseInt(fontSize, 10) || 20;
-            document.documentElement.style.setProperty('--response-font-size', `${fontSizeValue}px`);
-        }
-    }, []);
-
+    // --- Navigation Handlers ---
     const navigateToPreviousResponse = useCallback(() => {
-        if (propCurrentResponseIndex > 0) {
-            const newIndex = propCurrentResponseIndex - 1;
-            onResponseIndexChanged(newIndex); // Notify parent component
+        if (currentResponseIndex > 0) {
+            onResponseIndexChanged(currentResponseIndex - 1);
         }
-    }, [propCurrentResponseIndex, onResponseIndexChanged]);
+    }, [currentResponseIndex, onResponseIndexChanged]);
 
     const navigateToNextResponse = useCallback(() => {
-        if (propCurrentResponseIndex < responses.length - 1) {
-            const newIndex = propCurrentResponseIndex + 1;
-            onResponseIndexChanged(newIndex); // Notify parent component
+        if (currentResponseIndex < responses.length - 1) {
+            onResponseIndexChanged(currentResponseIndex + 1);
         }
-    }, [propCurrentResponseIndex, responses.length, onResponseIndexChanged]);
+    }, [currentResponseIndex, responses.length, onResponseIndexChanged]);
 
+    // --- Scroll Handlers ---
     const scrollResponseBy = useCallback((delta) => {
         const container = responseContainerRef.current;
         if (container) {
-            const scrollAmount = container.clientHeight * 0.3;
+            const scrollAmount = container.clientHeight * SCROLL_AMOUNT_RATIO;
             container.scrollTop = Math.max(0, container.scrollTop + delta * scrollAmount);
         }
     }, []);
-    
+
     const scrollResponseUp = useCallback(() => scrollResponseBy(-1), [scrollResponseBy]);
     const scrollResponseDown = useCallback(() => scrollResponseBy(1), [scrollResponseBy]);
-    
+
+    // --- Text Input Handlers ---
     const handleSendText = useCallback(async () => {
         const input = textInputRef.current;
         if (input && input.value.trim()) {
             const message = input.value.trim();
-            input.value = ''; // Clear input
+            input.value = '';
             await onSendText(message);
         }
     }, [onSendText]);
@@ -177,201 +436,92 @@ export const AssistantView = ({
         }
     }, [handleSendText]);
 
-    const saveCurrentResponse = useCallback(() => {
-        if (getCurrentResponse && !isResponseSaved) {
-            const newSavedResponses = [
-                ...savedResponses,
-                {
-                    response: getCurrentResponse,
-                    timestamp: new Date().toISOString(),
-                    profile: selectedProfile,
-                },
-            ];
-            setSavedResponses(newSavedResponses);
-            localStorage.setItem('savedResponses', JSON.stringify(newSavedResponses));
+    // --- Save Handler ---
+    const handleSaveResponse = useCallback(() => {
+        if (currentResponse && !isResponseSaved(currentResponse)) {
+            saveResponse(currentResponse, selectedProfile);
         }
-    }, [getCurrentResponse, isResponseSaved, savedResponses, selectedProfile]);
+    }, [currentResponse, isResponseSaved, saveResponse, selectedProfile]);
 
-    // --- DOM Update and Animation Logic (Replacing Lit's updated/updateResponseContent) ---
-    
-    const updateResponseContent = useCallback(() => {
-        const container = responseContainerRef.current;
-        if (!container) {
-            console.log('Response container not found');
-            return;
-        }
+    // --- Animation & Content Updates ---
+    const updateContent = useResponseAnimation(
+        responseContainerRef.current,
+        currentResponse,
+        shouldAnimateResponse,
+        currentResponseIndex,
+        onResponseAnimationComplete
+    );
 
-        const currentResponse = getCurrentResponse;
-        
-        // Only re-render if the content has actually changed (essential for performance/state stability)
-        if (prevResponseContentRef.current === currentResponse) {
-             return;
-        }
-        prevResponseContentRef.current = currentResponse;
-
-
-        const renderedResponse = renderMarkdown(currentResponse);
-        container.innerHTML = renderedResponse; // Use innerHTML for Markdown content
-
-        const words = container.querySelectorAll('[data-word]');
-        
-        // Reset word count ref if index changed (start new animation)
-        if (lastAnimatedWordCountRef.current === words.length && propCurrentResponseIndex !== -1) {
-             lastAnimatedWordCountRef.current = 0;
-        }
-        
-        if (shouldAnimateResponse) {
-            // Apply 'visible' class to previously animated words immediately
-            for (let i = 0; i < lastAnimatedWordCountRef.current && i < words.length; i++) {
-                words[i].classList.add('visible');
-            }
-            
-            // Animate new words
-            for (let i = lastAnimatedWordCountRef.current; i < words.length; i++) {
-                words[i].classList.remove('visible');
-                setTimeout(() => {
-                    words[i].classList.add('visible');
-                    // Check if this is the last word in the current batch
-                    if (i === words.length - 1) {
-                        onResponseAnimationComplete();
-                    }
-                }, (i - lastAnimatedWordCountRef.current) * 100);
-            }
-            lastAnimatedWordCountRef.current = words.length;
-        } else {
-            // No animation: show all words immediately
-            words.forEach(word => word.classList.add('visible'));
-            lastAnimatedWordCountRef.current = words.length;
-        }
-    }, [getCurrentResponse, shouldAnimateResponse, propCurrentResponseIndex, onResponseAnimationComplete]);
-
-    // Effect for handling content updates (replaces Lit's updated lifecycle)
     useEffect(() => {
-        updateResponseContent();
-        // Since responses change, we might need to scroll to bottom if it's the latest response
-        if (propCurrentResponseIndex === responses.length - 1) {
-            // Minor delay to ensure animation has started/completed
-            setTimeout(() => {
-                const container = responseContainerRef.current;
-                if (container) {
-                    container.scrollTop = container.scrollHeight;
-                }
-            }, shouldAnimateResponse ? 300 : 0);
-        }
-    }, [responses, propCurrentResponseIndex, shouldAnimateResponse, updateResponseContent]);
+        updateContent();
+    }, [updateContent]);
 
+    useScrollToBottom(
+        responseContainerRef.current,
+        true,
+        currentResponseIndex === responses.length - 1,
+        shouldAnimateResponse
+    );
 
-    // Effect for mounting/unmounting (replaces Lit's connectedCallback/disconnectedCallback)
+    // --- IPC Setup ---
+    useIpcListeners({
+        onPrevious: navigateToPreviousResponse,
+        onNext: navigateToNextResponse,
+        onScrollUp: scrollResponseUp,
+        onScrollDown: scrollResponseDown,
+    });
+
+    // --- Font Size Setup ---
     useEffect(() => {
-        loadFontSize();
-
-        const ipcRenderer = getIpcRenderer();
-        if (ipcRenderer) {
-            // Set up IPC listeners
-            ipcRenderer.on('navigate-previous-response', navigateToPreviousResponse);
-            ipcRenderer.on('navigate-next-response', navigateToNextResponse);
-            ipcRenderer.on('scroll-response-up', scrollResponseUp);
-            ipcRenderer.on('scroll-response-down', scrollResponseDown);
-        }
-
-        // Cleanup function
-        return () => {
-            if (ipcRenderer) {
-                ipcRenderer.removeListener('navigate-previous-response', navigateToPreviousResponse);
-                ipcRenderer.removeListener('navigate-next-response', navigateToNextResponse);
-                ipcRenderer.removeListener('scroll-response-up', scrollResponseUp);
-                ipcRenderer.removeListener('scroll-response-down', scrollResponseDown);
-            }
-        };
-    }, [navigateToPreviousResponse, navigateToNextResponse, scrollResponseUp, scrollResponseDown, loadFontSize]);
-
+        setFontSize(storage.getFontSize());
+    }, []);
 
     // --- Render ---
-
-    const responseCounter = getResponseCounter;
-    const isSaved = isResponseSaved;
+    const isSaved = isResponseSaved(currentResponse);
 
     return (
         <>
-            <div className="response-container" id="responseContainer" ref={responseContainerRef}>
-                {/* Content is managed imperatively via ref and dangerouslySetInnerHTML */}
-            </div>
+        <div
+        className="response-container"
+        id="responseContainer"
+        ref={responseContainerRef}
+        />
 
-            <div className="text-input-container">
-                <button
-                    className="nav-button"
-                    onClick={navigateToPreviousResponse}
-                    disabled={propCurrentResponseIndex <= 0}
-                    title="Previous Response"
-                >
-                    <svg
-                        width="24px"
-                        height="24px"
-                        strokeWidth="1.7"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                        color="#ffffff"
-                    >
-                        <path d="M15 6L9 12L15 18" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"></path>
-                    </svg>
-                </button>
+        <div className="text-input-container">
+        <NavigationButton
+        onClick={navigateToPreviousResponse}
+        disabled={currentResponseIndex <= 0}
+        title="Previous Response"
+        >
+        <PreviousIcon />
+        </NavigationButton>
 
-                {responses.length > 0 && <span className="response-counter">{responseCounter}</span>}
+        {responseCounter && (
+            <ResponseCounter
+            current={responseCounter.current}
+            total={responseCounter.total}
+            />
+        )}
 
-                <button
-                    className={`save-button ${isSaved ? 'saved' : ''}`}
-                    onClick={saveCurrentResponse}
-                    title={isSaved ? 'Response saved' : 'Save this response'}
-                    disabled={!getCurrentResponse}
-                >
-                    <svg
-                        width="24px"
-                        height="24px"
-                        strokeWidth="1.7"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                    >
-                        <path
-                            d="M5 20V5C5 3.89543 5.89543 3 7 3H16.1716C16.702 3 17.2107 3.21071 17.5858 3.58579L19.4142 5.41421C19.7893 5.78929 20 6.29799 20 6.82843V20C20 21.1046 19.1046 22 18 22H7C5.89543 22 5 21 5 20Z"
-                            stroke="currentColor"
-                            strokeWidth="1.7"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                        ></path>
-                        <path d="M15 22V13H9V22" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"></path>
-                        <path d="M9 3V8H15" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"></path>
-                    </svg>
-                </button>
+        <SaveButton
+        onClick={handleSaveResponse}
+        isSaved={isSaved}
+        disabled={!currentResponse}
+        />
 
-                <input
-                    type="text"
-                    id="textInput"
-                    ref={textInputRef}
-                    placeholder="Type a message to the AI..."
-                    onKeyDown={handleTextKeydown}
-                />
+        <TextInput
+        inputRef={textInputRef}
+        onKeyDown={handleTextKeydown}
+        />
 
-                <button
-                    className="nav-button"
-                    onClick={navigateToNextResponse}
-                    disabled={propCurrentResponseIndex >= responses.length - 1}
-                    title="Next Response"
-                >
-                    <svg
-                        width="24px"
-                        height="24px"
-                        strokeWidth="1.7"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                        color="#ffffff"
-                    >
-                        <path d="M9 6L15 12L9 18" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"></path>
-                    </svg>
-                </button>
-            </div>
+        <NavigationButton
+        onClick={navigateToNextResponse}
+        disabled={currentResponseIndex >= responses.length - 1}
+        title="Next Response"
+        >
+        <NextIcon />
+        </NavigationButton>
+        </div>
         </>
     );
 };
